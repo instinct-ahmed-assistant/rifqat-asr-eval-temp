@@ -1,0 +1,10 @@
+name: scan
+on: workflow_dispatch
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests && python scan.py | tee scan.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: scan, path: scan.txt }
