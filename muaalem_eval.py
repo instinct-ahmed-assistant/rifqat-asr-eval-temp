@@ -21,6 +21,11 @@ print("picked", len(picked), flush=True)
 moshaf = MoshafAttributes(rewaya="hafs", madd_monfasel_len=2, madd_mottasel_len=4, madd_mottasel_waqf=4, madd_aared_len=2)
 refs = {v: quran_phonetizer(Aya(112, v).get().uthmani, moshaf, remove_spaces=True) for v in (1, 2, 3, 4)}
 dev = "cpu"; m = Muaalem(device=dev)
+import dataclasses
+def todict(x):
+    if dataclasses.is_dataclass(x) and not isinstance(x, type): return asdict(x)
+    if hasattr(x, "model_dump"): return x.model_dump()
+    return dict(vars(x))
 def lev(a, b):
     sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
     return sum(max(i2 - i1, j2 - j1) for t, i1, i2, j1, j2 in sm.get_opcodes() if t != "equal")
@@ -34,15 +39,18 @@ for i, row in enumerate(picked):
         pred = out.phonemes.text; rp = ref.phonemes
         d = lev(pred, rp)
         sf = None
-        if len(out.sifat) == len(ref.sifat):
+        try:
+          if len(out.sifat) == len(ref.sifat):
             sf = 0
             for a, b in zip(out.sifat, ref.sifat):
-                da, db = asdict(a), asdict(b)
+                da, db = todict(a), todict(b)
                 for k in db:
                     va = da.get(k); vb = db[k]
                     va = va.get("text") if isinstance(va, dict) else va
                     vb = vb.get("text") if isinstance(vb, dict) else vb
                     if va is not None and vb is not None and va != vb and k != "phonemes_group": sf += 1
+        except Exception as e2:
+            sf = None; print('sifat-skip', repr(e2)[:120], flush=True)
         res.append({"i": i, "label": LABEL, "verse": row["verse_number"], "pred": pred, "ref": rp, "ph_dist": d, "ref_len": len(rp), "sifat_diff": sf,
                     "err_type": row.get("error_type"), "err_loc": row.get("error_location"), "err_expl": row.get("error_explanation")})
     except Exception as e:
