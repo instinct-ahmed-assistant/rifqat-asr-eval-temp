@@ -1,0 +1,53 @@
+name: phase3
+on:
+  workflow_dispatch:
+    inputs:
+      npv:
+        default: '60'
+jobs:
+  w2v:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [correct, error]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.55,<4.57" quran-transcript librosa requests soundfile
+      - run: python whisper_eval.py rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final ${{ inputs.npv }} ${{ matrix.label }} w3-out.json 2>&1 | tee w3log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w3-${{ matrix.label }}
+          path: |
+            w3-out.json
+            w3log.txt
+  fc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [correct, error]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1 libsox-dev
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "nemo_toolkit[asr]" quran-transcript librosa requests soundfile
+      - run: python fc_eval.py ${{ inputs.npv }} ${{ matrix.label }} fc-out.json 2>&1 | tee fclog.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fc-${{ matrix.label }}
+          path: |
+            fc-out.json
+            fclog.txt
