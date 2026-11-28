@@ -1,0 +1,54 @@
+name: phase2
+on:
+  workflow_dispatch:
+    inputs:
+      npv:
+        default: '40'
+jobs:
+  muaalem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [correct, error]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.55,<4.57" quran-muaalem librosa requests soundfile
+      - run: python muaalem2.py ${{ inputs.npv }} ${{ matrix.label }} m2-${{ matrix.label }}.json 2>&1 | tee mlog-${{ matrix.label }}.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m2-${{ matrix.label }}
+          path: |
+            m2-*.json
+            mlog-*.txt
+  whisper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [correct, error]
+        model: [tarteel-ai/whisper-base-ar-quran, tarteel-ai/whisper-tiny-ar-quran]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.55,<4.57" quran-transcript librosa requests soundfile
+      - run: python whisper_eval.py ${{ matrix.model }} ${{ inputs.npv }} ${{ matrix.label }} w-out.json 2>&1 | tee wlog.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w-${{ strategy.job-index }}
+          path: |
+            w-out.json
+            wlog.txt
