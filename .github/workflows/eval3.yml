@@ -4,8 +4,11 @@ on:
     inputs:
       npv:
         default: '60'
+      which:
+        default: 'all'
 jobs:
   w2v:
+    if: ${{ inputs.which == 'all' || inputs.which == 'w2v' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -29,6 +32,7 @@ jobs:
             w3-out.json
             w3log.txt
   fc:
+    if: ${{ inputs.which == 'all' || inputs.which == 'fc' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:

@@ -12,7 +12,9 @@ def norm(s):
     return re.sub(r"[^\u0621-\u064A ]", "", s).split()
 refs = {v: norm(Aya(112, v).get().uthmani) for v in (1, 2, 3, 4)}
 picked = pick(LABEL, NPV); print("picked", len(picked), flush=True)
-model = nemo_asr.models.EncDecHybridRNNTCTCBPEModel.from_pretrained("mohammed/fastconformer-quran-ar"); model.eval()
+from huggingface_hub import hf_hub_download
+path = hf_hub_download("mohammed/fastconformer-quran-ar", "phase3_full/phase3_full_wer0.0014.nemo")
+model = nemo_asr.models.EncDecHybridRNNTCTCBPEModel.restore_from(path, map_location="cpu"); model.eval()
 res = []
 for i, row in enumerate(picked):
     try:
