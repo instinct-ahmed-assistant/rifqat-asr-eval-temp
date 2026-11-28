@@ -19,7 +19,7 @@ jobs:
       - run: |
           sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install quran-muaalem librosa requests soundfile
+          pip install "transformers>=4.55,<4.57" quran-muaalem librosa requests soundfile
       - run: python muaalem_eval.py ${{ inputs.n }} ${{ matrix.label }} out-${{ matrix.label }}.json 2>&1 | tee log-${{ matrix.label }}.txt
       - uses: actions/upload-artifact@v4
         if: always()
