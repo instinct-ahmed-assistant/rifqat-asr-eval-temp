@@ -18,7 +18,7 @@ for i, row in enumerate(picked):
     try:
         wav = requests.get(row["audio"][0]["src"], timeout=60).content
         wave, _ = load(io.BytesIO(wav), sr=16000, mono=True)
-        t0 = time.time(); txt = asr({"raw": wave, "sampling_rate": 16000}, generate_kwargs={"language": "arabic", "task": "transcribe"})["text"]; dt = time.time() - t0
+        t0 = time.time(); txt = asr({"raw": wave, "sampling_rate": 16000})["text"]; dt = time.time() - t0
         hyp = norm(txt); ref = refs[row["verse_number"]]
         sm = difflib.SequenceMatcher(None, hyp, ref, autojunk=False)
         wd = sum(max(i2 - i1, j2 - j1) for t, i1, i2, j1, j2 in sm.get_opcodes() if t != "equal")

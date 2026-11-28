@@ -4,8 +4,11 @@ on:
     inputs:
       npv:
         default: '40'
+      which:
+        default: 'all'
 jobs:
   muaalem:
+    if: ${{ inputs.which == 'all' || inputs.which == 'muaalem' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -29,6 +32,7 @@ jobs:
             m2-*.json
             mlog-*.txt
   whisper:
+    if: ${{ inputs.which == 'all' || inputs.which == 'whisper' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
