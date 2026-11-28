@@ -55,3 +55,27 @@ jobs:
           path: |
             fc-out.json
             fclog.txt
+  ph:
+    if: ${{ inputs.which == 'all' || inputs.which == 'ph' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [correct, error]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.55,<4.57" librosa requests soundfile
+      - run: python ph_eval.py ${{ inputs.npv }} ${{ matrix.label }} ph-out.json 2>&1 | tee phlog.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ph-${{ matrix.label }}
+          path: |
+            ph-out.json
+            phlog.txt
