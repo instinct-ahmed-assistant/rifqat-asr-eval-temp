@@ -1,0 +1,26 @@
+name: qlogits
+on: workflow_dispatch
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { model: "aisyahhrazak/wav2vec2-phoneme-iqraeval", tag: "aisyah" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.40,<4.57" librosa requests soundfile numpy pyarrow scipy
+      - shell: bash
+        run: |
+          set -o pipefail
+          python qlogits.py "${{ matrix.model }}" "${{ matrix.tag }}" 2>&1 | tee qlog-${{ matrix.tag }}.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "qlogits-${{ matrix.tag }}", path: "qlogits-${{ matrix.tag }}.npz\nqlog-${{ matrix.tag }}.txt" }
