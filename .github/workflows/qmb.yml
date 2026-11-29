@@ -1,0 +1,27 @@
+name: qmb
+on: workflow_dispatch
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { model: "aisyahhrazak/wav2vec2-phoneme-iqraeval", tag: "aisyah" }
+          - { model: "AymanMansour/wav2vec2-arabic-Iqra-l40s-eadi-phoneme", tag: "ayman" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Decrypt labels
+        env: { LBL_PW: "${{ secrets.LBL_PW }}" }
+        run: openssl enc -d -aes-256-cbc -pbkdf2 -pass env:LBL_PW -in labels_test.csv.enc -out labels_test.csv
+      - run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.40,<4.57" librosa requests soundfile numpy pyarrow scipy
+      - run: python qmb.py "${{ matrix.model }}" "${{ matrix.tag }}" 2>&1 | tee qlog-${{ matrix.tag }}.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "qmb-${{ matrix.tag }}", path: "qmb-${{ matrix.tag }}.json\nqlog-${{ matrix.tag }}.txt" }
