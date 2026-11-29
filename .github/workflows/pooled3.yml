@@ -1,0 +1,18 @@
+name: pooled3
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.55,<4.57" quran-muaalem librosa requests soundfile numpy diff-match-patch
+      - run: python pooled3.py 2>&1 | tee plog3.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pooled3, path: "pooled3.json\nplog3.txt" }
