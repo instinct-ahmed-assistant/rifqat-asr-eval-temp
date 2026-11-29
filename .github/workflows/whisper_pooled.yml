@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [tarteel-ai/whisper-base-ar-quran, tarteel-ai/whisper-tiny-ar-quran]
+        model: [tarteel-ai/whisper-base-ar-quran]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

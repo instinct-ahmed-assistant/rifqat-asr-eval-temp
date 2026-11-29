@@ -1,0 +1,18 @@
+name: combo
+on: workflow_dispatch
+jobs:
+  emb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers>=4.55,<4.57" quran-muaalem librosa requests soundfile numpy diff-match-patch
+      - run: python emb.py 2>&1 | tee elog.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emb, path: "emb.npy\nemb_meta.json\nemb_meta_all.json\nelog.txt" }
