@@ -8,7 +8,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { model: "aisyahhrazak/wav2vec2-phoneme-iqraeval", tag: "aisyah" }
           - { model: "AymanMansour/wav2vec2-arabic-Iqra-l40s-eadi-phoneme", tag: "ayman" }
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +20,10 @@ jobs:
           sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install "transformers>=4.40,<4.57" librosa requests soundfile numpy pyarrow scipy
-      - run: python qmb.py "${{ matrix.model }}" "${{ matrix.tag }}" 2>&1 | tee qlog-${{ matrix.tag }}.txt
+      - shell: bash
+        run: |
+          set -o pipefail
+          python qmb.py "${{ matrix.model }}" "${{ matrix.tag }}" 2>&1 | tee qlog-${{ matrix.tag }}.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "qmb-${{ matrix.tag }}", path: "qmb-${{ matrix.tag }}.json\nqlog-${{ matrix.tag }}.txt" }

@@ -7,7 +7,18 @@ print("labels", len(lab), flush=True)
 r = requests.get("https://huggingface.co/datasets/IqraEval/QuranMB.v2/resolve/main/data/test-00000-of-00001.parquet", timeout=600)
 open("test.parquet", "wb").write(r.content); print("parquet bytes", len(r.content), flush=True)
 tbl = pq.read_table("test.parquet").to_pylist(); print("rows", len(tbl), list(tbl[0].keys()), flush=True)
-proc = AutoProcessor.from_pretrained(MODEL); model = AutoModelForCTC.from_pretrained(MODEL).eval()
+from transformers import Wav2Vec2FeatureExtractor, Wav2Vec2CTCTokenizer
+class _P:
+    pass
+try:
+    proc = AutoProcessor.from_pretrained(MODEL)
+except Exception as e:
+    print("no processor, building one:", repr(e)[:80], flush=True)
+    _fe = Wav2Vec2FeatureExtractor(feature_size=1, sampling_rate=16000, padding_value=0.0, do_normalize=True, return_attention_mask=False)
+    _tk = Wav2Vec2CTCTokenizer.from_pretrained(MODEL)
+    proc = _P(); proc.tokenizer = _tk; proc.__call__ = None
+    proc_call = lambda wav, sampling_rate, return_tensors: _fe(wav, sampling_rate=sampling_rate, return_tensors=return_tensors)
+model = AutoModelForCTC.from_pretrained(MODEL).eval()
 torch.set_num_threads(4)
 vocab = {v: k for k, v in proc.tokenizer.get_vocab().items()}
 pad = proc.tokenizer.pad_token_id
@@ -35,7 +46,7 @@ for k, row in enumerate(tbl):
         a = row["audio"]; wav, sr = sf.read(io.BytesIO(a["bytes"]), dtype="float32")
         if wav.ndim > 1: wav = wav.mean(1)
         if sr != 16000: wav = librosa.resample(wav, orig_sr=sr, target_sr=16000)
-        x = proc(wav, sampling_rate=16000, return_tensors="pt")
+        x = proc(wav, sampling_rate=16000, return_tensors="pt") if callable(proc) else proc_call(wav, 16000, "pt")
         with torch.no_grad(): lg = model(x.input_values).logits[0]
         pred = decode(lg.argmax(-1).tolist())
         bt, it = edits(ref, ann); bp, ip = edits(ref, pred)
