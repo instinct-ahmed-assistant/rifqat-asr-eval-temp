@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { model: "aisyahhrazak/wav2vec2-phoneme-iqraeval", tag: "aisyah" }
+          - { model: "AymanMansour/wav2vec2-arabic-Iqra-l40s-eadi-phoneme", tag: "ayman" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
