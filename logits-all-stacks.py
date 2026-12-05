@@ -42,8 +42,9 @@ def build():
                                   return_attention_mask=False)
     tk = Wav2Vec2CTCTokenizer.from_pretrained(MODEL)
     model = Wav2Vec2ForCTC.from_pretrained(MODEL).eval()
-    vocab = tk.get_vocab()
-    vocab_list = [vocab.get(i, '') for i in range(max(vocab) + 1)]
+    vocab = tk.get_vocab()          # token -> id
+    inv = {int(v): k for k, v in vocab.items()}
+    vocab_list = [inv.get(i, '') for i in range(max(inv) + 1)]
     return fe, model, vocab_list, int(tk.pad_token_id)
 
 

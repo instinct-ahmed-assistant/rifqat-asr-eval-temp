@@ -20,12 +20,18 @@ jobs:
           curl -sSL -o /tmp/qmb/test.parquet "https://huggingface.co/datasets/IqraEval/QuranMB.v2/resolve/main/data/test-00000-of-00001.parquet"
           python -c "import hashlib; d=open('/tmp/qmb/test.parquet','rb').read(); print('parquet bytes', len(d), 'sha256', hashlib.sha256(d).hexdigest())"
       - name: Logits on the 110 clean clips, three stacks
-        run: python logits-all-stacks.py --stage clean110 2>&1 | tee out/logits-clean110.log
+        shell: bash
+        run: |
+          set -o pipefail
+          python logits-all-stacks.py --stage clean110 2>&1 | tee out/logits-clean110.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: logits-clean110, path: "out/logits-torch-clean110.npz\nout/logits-onnx-fp32-clean110.npz\nout/logits-onnx-int8-clean110.npz\nout/logits-clean110.log" }
       - name: Logits on all 1642 clips, three stacks
-        run: python logits-all-stacks.py --stage full 2>&1 | tee out/logits-full.log
+        shell: bash
+        run: |
+          set -o pipefail
+          python logits-all-stacks.py --stage full 2>&1 | tee out/logits-full.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: logits-full, path: "out/logits-torch-full.npz\nout/logits-onnx-fp32-full.npz\nout/logits-onnx-int8-full.npz\nout/logits-full.log" }
