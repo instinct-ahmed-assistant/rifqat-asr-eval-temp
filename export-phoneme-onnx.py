@@ -29,7 +29,7 @@ from transformers import Wav2Vec2ForCTC, Wav2Vec2FeatureExtractor, Wav2Vec2CTCTo
 
 MODEL = os.environ.get('PHONEME_MODEL', 'AymanMansour/wav2vec2-arabic-Iqra-l40s-eadi-phoneme')
 OUT_DIR = os.environ.get('OUT_DIR', '.')
-CLIPS = int(os.environ.get('PARITY_CLIPS', '10'))
+CLIPS = int(os.environ.get('PARITY_CLIPS', '110'))
 
 
 def load_processor():
@@ -126,11 +126,25 @@ def main():
                 row['mean_abs_diff_int8'] = float(np.abs(ref - out8).mean())
             rows.append(row)
         parity['clips'] = rows
-        if rows:
-            parity['mean_argmax_agreement_fp32'] = float(np.mean([x.get('argmax_agreement_fp32', np.nan) for x in rows]))
-            int8rows = [x['argmax_agreement_int8'] for x in rows if 'argmax_agreement_int8' in x]
-            if int8rows:
-                parity['mean_argmax_agreement_int8'] = float(np.mean(int8rows))
+
+        def summarise(subset):
+            ok = [x for x in subset if 'argmax_agreement_fp32' in x]
+            if not ok:
+                return {'clips': 0}
+            out = {'clips': len(ok), 'errors': len(subset) - len(ok),
+                   'mean_argmax_agreement_fp32': float(np.mean([x['argmax_agreement_fp32'] for x in ok])),
+                   'min_argmax_agreement_fp32': float(np.min([x['argmax_agreement_fp32'] for x in ok])),
+                   'mean_abs_diff_fp32': float(np.mean([x['mean_abs_diff_fp32'] for x in ok]))}
+            i8 = [x for x in ok if 'argmax_agreement_int8' in x]
+            if i8:
+                out['clips_int8'] = len(i8)
+                out['mean_argmax_agreement_int8'] = float(np.mean([x['argmax_agreement_int8'] for x in i8]))
+                out['min_argmax_agreement_int8'] = float(np.min([x['argmax_agreement_int8'] for x in i8]))
+                out['mean_abs_diff_int8'] = float(np.mean([x['mean_abs_diff_int8'] for x in i8]))
+            return out
+
+        parity['summary_first_10'] = summarise(rows[:10])
+        parity['summary_all'] = summarise(rows)
     report['parity'] = parity
 
     with open(os.path.join(OUT_DIR, 'export-report.json'), 'w') as f:

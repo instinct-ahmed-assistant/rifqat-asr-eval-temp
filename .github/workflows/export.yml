@@ -35,7 +35,7 @@ jobs:
       - name: Export fp32, quantise int8, measure parity against torch
         env:
           TEST_PARQUET: /tmp/qmb/test.parquet
-          PARITY_CLIPS: '10'
+          PARITY_CLIPS: '110'
           OUT_DIR: 'out'
         run: |
           mkdir -p out
@@ -45,7 +45,7 @@ jobs:
         continue-on-error: true
         env:
           TEST_PARQUET: /tmp/qmb/test.parquet
-          PARITY_CLIPS: '10'
+          PARITY_CLIPS: '110'
         run: python parity-vs-npz.py 2>&1 | tee out/parity-vs-npz.log
       - name: Sizes and hashes
         if: always()

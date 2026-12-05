@@ -15,7 +15,7 @@ import pandas as pd
 import soundfile as sf
 
 pq = os.environ.get('TEST_PARQUET', '/tmp/qmb/test.parquet')
-N = int(os.environ.get('PARITY_CLIPS', '10'))
+N = int(os.environ.get('PARITY_CLIPS', '110'))
 out = {}
 try:
     import librosa
@@ -51,8 +51,20 @@ for _, r in df.iterrows():
                      argmax_agree_vs_npz_fp32=float((ref[:n].argmax(1) == o32[:n].argmax(1)).mean()),
                      argmax_agree_vs_npz_int8=float((ref[:n].argmax(1) == o8[:n].argmax(1)).mean())))
 out['clips'] = rows
-if rows:
-    out['mean_argmax_agree_vs_npz_fp32'] = float(np.mean([x.get('argmax_agree_vs_npz_fp32', np.nan) for x in rows]))
-    out['mean_argmax_agree_vs_npz_int8'] = float(np.mean([x.get('argmax_agree_vs_npz_int8', np.nan) for x in rows]))
+
+def summarise(subset):
+    ok = [x for x in subset if 'argmax_agree_vs_npz_fp32' in x]
+    if not ok:
+        return {'clips': 0}
+    res = {'clips': len(ok), 'errors': len(subset) - len(ok),
+           'mean_argmax_agree_vs_npz_fp32': float(np.mean([x['argmax_agree_vs_npz_fp32'] for x in ok])),
+           'min_argmax_agree_vs_npz_fp32': float(np.min([x['argmax_agree_vs_npz_fp32'] for x in ok])),
+           'mean_argmax_agree_vs_npz_int8': float(np.mean([x['argmax_agree_vs_npz_int8'] for x in ok])),
+           'min_argmax_agree_vs_npz_int8': float(np.min([x['argmax_agree_vs_npz_int8'] for x in ok])),
+           'frame_mismatch_clips': sum(1 for x in ok if x['npz_frames'] != x['onnx_frames'])}
+    return res
+
+out['summary_first_10'] = summarise(rows[:10])
+out['summary_all'] = summarise(rows)
 json.dump(out, open('out/parity-vs-npz.json', 'w'), indent=1)
 print(json.dumps(out, indent=1))
