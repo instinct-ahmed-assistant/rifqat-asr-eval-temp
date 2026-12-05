@@ -1,0 +1,66 @@
+name: phoneme-onnx-export
+# Free public repo: one export of the phoneme model to ONNX (fp32 and int8) plus parity
+# against the torch logits of the same clips. Pins are the ones that produced the
+# evaluation logits in qlogits-ayman.npz: torch 2.15.0+cpu, transformers 4.56.2, python 3.11.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned deps
+        run: |
+          set -euo pipefail
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers==4.56.2" onnx onnxruntime pandas pyarrow soundfile numpy librosa requests
+          python -c "import torch, transformers, onnx, onnxruntime, numpy; print('torch', torch.__version__); print('transformers', transformers.__version__); print('onnx', onnx.__version__); print('onnxruntime', onnxruntime.__version__); print('numpy', numpy.__version__)"
+      - name: Fetch the parquet the logits job scored
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/qmb
+          curl -sSL --retry 3 -o /tmp/qmb/test.parquet \
+            "https://huggingface.co/datasets/IqraEval/QuranMB.v2/resolve/main/data/test-00000-of-00001.parquet"
+          SZ=$(stat -c%s /tmp/qmb/test.parquet)
+          echo "parquet bytes $SZ"
+          test "$SZ" -eq 220472046
+      - name: Export fp32, quantise int8, measure parity against torch
+        env:
+          TEST_PARQUET: /tmp/qmb/test.parquet
+          PARITY_CLIPS: '10'
+          OUT_DIR: 'out'
+        run: |
+          mkdir -p out
+          python export-phoneme-onnx.py 2>&1 | tee out/export-log.txt
+      - name: Parity against the saved evaluation logits
+        if: always()
+        continue-on-error: true
+        env:
+          TEST_PARQUET: /tmp/qmb/test.parquet
+          PARITY_CLIPS: '10'
+        run: python parity-vs-npz.py 2>&1 | tee out/parity-vs-npz.log
+      - name: Sizes and hashes
+        if: always()
+        run: |
+          { ls -l out/ || true
+            sha256sum out/*.onnx 2>/dev/null || true
+            head -c 400 out/export-report.json 2>/dev/null || true; } > out/sizes.txt 2>&1 || true
+          cat out/sizes.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phoneme-onnx-export
+          path: |
+            out/export-report.json
+            out/export-log.txt
+            out/parity-vs-npz.json
+            out/parity-vs-npz.log
+            out/sizes.txt
+            out/ayman-phoneme-int8.onnx
+          retention-days: 7
