@@ -28,6 +28,7 @@ torch.set_num_threads(4)
 
 FP32 = os.path.join(OUT, 'ayman-phoneme-fp32.onnx')
 INT8 = os.path.join(OUT, 'ayman-phoneme-int8.onnx')
+FP16 = os.path.join(OUT, 'ayman-phoneme-fp16.onnx')
 
 
 def log_softmax(v):
@@ -63,16 +64,47 @@ def ensure_onnx(model):
         print('quantised int8 %d bytes' % os.path.getsize(INT8), flush=True)
 
 
+def ensure_fp16(model):
+    # fp16 whole-graph conversion of the same fp32 export. keep_io_types stays True, so the graph
+    # still takes float32 samples and casts inside: weights and arithmetic are fp16, the interface
+    # is unchanged, and the same normalised input feeds every graph.
+    if os.path.exists(FP16):
+        return
+    ensure_onnx(model)
+    import onnx
+    m = onnx.load(FP32)
+    try:
+        from onnxconverter_common import float16 as oc16
+        m16 = oc16.convert_float_to_float16(m, keep_io_types=True)
+    except Exception:  # noqa: BLE001
+        from onnxruntime.transformers.float16 import convert_float_to_float16
+        m16 = convert_float_to_float16(m, keep_io_types=True)
+    onnx.save(m16, FP16)
+    print('converted fp16 %d bytes (fp32 %d)'
+          % (os.path.getsize(FP16), os.path.getsize(FP32)), flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--stage', required=True, choices=['clean110', 'full'])
+    ap.add_argument('--stage', required=True,
+                    choices=['clean110', 'full', 'fp16full'])
     a = ap.parse_args()
 
     fe, model, vocab_list, pad = build()
-    ensure_onnx(model)
-    import onnxruntime as ort
-    s32 = ort.InferenceSession(FP32, providers=['CPUExecutionProvider'])
-    s8 = ort.InferenceSession(INT8, providers=['CPUExecutionProvider'])
+    if a.stage == 'fp16full':
+        ensure_fp16(model)
+        import onnxruntime as ort
+        s32 = ort.InferenceSession(FP32, providers=['CPUExecutionProvider'])
+        s16 = ort.InferenceSession(FP16, providers=['CPUExecutionProvider'])
+        s8 = None
+        print('fp16 graph %d bytes, fp32 graph %d bytes'
+              % (os.path.getsize(FP16), os.path.getsize(FP32)), flush=True)
+    else:
+        ensure_onnx(model)
+        import onnxruntime as ort
+        s32 = ort.InferenceSession(FP32, providers=['CPUExecutionProvider'])
+        s8 = ort.InferenceSession(INT8, providers=['CPUExecutionProvider'])
+        s16 = None
     try:
         import librosa
     except Exception:  # noqa: BLE001
@@ -83,7 +115,10 @@ def main():
     clean = [l.strip() for l in open(CLEAN_IDS, encoding='utf-8') if l.strip()]
     order = clean if a.stage == 'clean110' else [str(r['ID']) for r in rows]
     tag = a.stage
-    stacks = {'torch': {}, 'onnx-fp32': {}, 'onnx-int8': {}}
+    if a.stage == 'fp16full':
+        stacks = {'onnx-fp32': {}, 'onnx-fp16': {}}
+    else:
+        stacks = {'torch': {}, 'onnx-fp32': {}, 'onnx-int8': {}}
     t0 = time.time()
     errors = 0
     for i, cid in enumerate(order):
@@ -101,16 +136,29 @@ def main():
                 continue
             wav = librosa.resample(wav, orig_sr=sr, target_sr=16000).astype('float32')
         x = fe(wav, sampling_rate=16000, return_tensors='np')['input_values'][0].astype(np.float32)
-        with torch.no_grad():
-            lt = model(torch.from_numpy(x)[None, :]).logits.numpy()[0]
         o32 = s32.run(None, {'input_values': x[None, :]})[0][0]
-        o8 = s8.run(None, {'input_values': x[None, :]})[0][0]
-        stacks['torch'][cid] = log_softmax(lt).astype(np.float16)
         stacks['onnx-fp32'][cid] = log_softmax(o32).astype(np.float16)
-        stacks['onnx-int8'][cid] = log_softmax(o8).astype(np.float16)
+        if a.stage == 'fp16full':
+            o16 = s16.run(None, {'input_values': x[None, :]})[0][0]
+            stacks['onnx-fp16'][cid] = log_softmax(o16).astype(np.float16)
+        else:
+            with torch.no_grad():
+                lt = model(torch.from_numpy(x)[None, :]).logits.numpy()[0]
+            o8 = s8.run(None, {'input_values': x[None, :]})[0][0]
+            stacks['torch'][cid] = log_softmax(lt).astype(np.float16)
+            stacks['onnx-int8'][cid] = log_softmax(o8).astype(np.float16)
         if i % 50 == 0:
             print('%s %d of %d %.0fs' % (tag, i, len(order), time.time() - t0), flush=True)
 
+    if a.stage == 'fp16full':
+        ag = []
+        for cid in order:
+            if cid in stacks['onnx-fp16'] and cid in stacks['onnx-fp32']:
+                ag.append(float((stacks['onnx-fp16'][cid].argmax(1) ==
+                                 stacks['onnx-fp32'][cid].argmax(1)).mean()))
+        print('crosscheck onnx-fp16 vs onnx-fp32 clips %d mean %.6f min %.6f'
+              % (len(ag), float(np.mean(ag)), float(np.min(ag))), flush=True)
+        stacks = {'onnx-fp16': stacks['onnx-fp16']}
     for name, d in stacks.items():
         path = os.path.join(OUT, 'logits-%s-%s.npz' % (name, tag))
         ids = [c for c in order if c in d]

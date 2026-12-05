@@ -1,0 +1,53 @@
+name: logits-fp16
+# Free public repo: one fp16 pass over all 1,642 clips on the same pinned stack that produced the
+# fp32 and int8 logits, so the three files are comparable clip by clip. The fp16 graph is a
+# whole-graph conversion of the same fp32 export (weights and arithmetic fp16, interface unchanged).
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  logits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install pinned deps
+        run: |
+          set -euo pipefail
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg libsndfile1
+          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install "transformers==4.56.2" librosa requests soundfile numpy pyarrow scipy onnx onnxruntime pandas onnxconverter-common
+          python -c "import torch, transformers, onnx, onnxruntime, numpy; print('torch', torch.__version__); print('transformers', transformers.__version__); print('onnx', onnx.__version__); print('onnxruntime', onnxruntime.__version__); print('numpy', numpy.__version__)"
+          mkdir -p out
+      - name: Fetch corpus
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/qmb
+          curl -sSL --retry 3 -o /tmp/qmb/test.parquet "https://huggingface.co/datasets/IqraEval/QuranMB.v2/resolve/main/data/test-00000-of-00001.parquet"
+          SZ=$(stat -c%s /tmp/qmb/test.parquet)
+          python -c "import hashlib; d=open('/tmp/qmb/test.parquet','rb').read(); print('parquet bytes', len(d), 'sha256', hashlib.sha256(d).hexdigest())"
+          test "$SZ" -eq 220472046
+      - name: Logits on all 1,642 clips, fp32 and fp16 graphs
+        shell: bash
+        run: |
+          set -o pipefail
+          python logits-all-stacks.py --stage fp16full 2>&1 | tee out/logits-fp16.log
+      - name: Sizes and hashes
+        if: always()
+        shell: bash
+        run: |
+          { ls -l out/ || true
+            sha256sum out/*.npz out/*.onnx 2>/dev/null || true
+            grep -E "fp16 graph|converted fp16|crosscheck onnx-fp16|wrote out/logits-onnx-fp16|^errors" out/logits-fp16.log || true; } > out/sizes.txt 2>&1 || true
+          cat out/sizes.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logits-fp16
+          path: |
+            out/logits-onnx-fp16-full.npz
+            out/logits-fp16.log
+            out/sizes.txt
+          retention-days: 7
