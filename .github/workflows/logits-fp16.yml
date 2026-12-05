@@ -47,7 +47,7 @@ jobs:
         with:
           name: logits-fp16
           path: |
-            out/logits-onnx-fp16-full.npz
+            out/logits-onnx-fp16-*.npz
             out/logits-fp16.log
             out/sizes.txt
           retention-days: 7
