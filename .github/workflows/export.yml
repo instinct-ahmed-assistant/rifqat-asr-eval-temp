@@ -14,6 +14,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Verify the evaluation logits file is the one the numbers came from
+        run: echo "d52808bcbd8808a81511949f523717bb62b29ed2c914373604ee27bda5152285  qlogits-ayman.npz" | sha256sum -c -
       - name: Install pinned deps
         run: |
           set -euo pipefail
