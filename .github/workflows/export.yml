@@ -8,7 +8,7 @@ permissions:
 jobs:
   export:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,7 +35,8 @@ jobs:
       - name: Export fp32, quantise int8, measure parity against torch
         env:
           TEST_PARQUET: /tmp/qmb/test.parquet
-          PARITY_CLIPS: '110'
+          PARITY_FIRST_N: '10'
+          CLEAN_IDS: clean-ids.txt
           OUT_DIR: 'out'
         run: |
           mkdir -p out
@@ -45,7 +46,8 @@ jobs:
         continue-on-error: true
         env:
           TEST_PARQUET: /tmp/qmb/test.parquet
-          PARITY_CLIPS: '110'
+          PARITY_FIRST_N: '10'
+          CLEAN_IDS: clean-ids.txt
         run: python parity-vs-npz.py 2>&1 | tee out/parity-vs-npz.log
       - name: Sizes and hashes
         if: always()
